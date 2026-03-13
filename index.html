@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>다윤이의 테트리스</title>
+    <style>
+        :root {
+            --accent-color: #fceea7;
+            --text-color: #ffffff;
+            --glass-bg: rgba(0, 0, 0, 0.4);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --btn-bg: rgba(255, 255, 255, 0.15);
+            --btn-active: rgba(255, 215, 0, 0.5);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent; /* 모바일 터치 하이라이트 제거 */
+            user-select: none; /* 텍스트 선택 방지 */
+            touch-action: none; /* 브라우저 기본 스크롤/줌 방지 */
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            color: var(--text-color);
+            font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* 배경 이미지 설정 (다윤이 사진) */
+        .background {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('image_e678d3.png'); /* 깃허브에 함께 올릴 사진 이름 */
+            background-size: cover;
+            background-position: center;
+            z-index: -2;
+        }
+
+        /* 사진 위 어두운 오버레이 (게임 가독성 확보) */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.8) 100%);
+            z-index: -1;
+        }
+
+        #game-wrapper {
+            width: 100%;
+            max-width: 420px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 15px;
+            z-index: 1;
+        }
+
+        /* 상단 타이틀 및 점수 */
+        .header {
+            width: 100%;
+            max-width: 300px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            padding: 10px 20px;
+            border-radius: 15px;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .title {
+            font-size: 1.3rem;
+            font-weight: 800;
+            color: var(--accent-color);
+            letter-spacing: 1px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+
+        .score-box {
+            font-size: 1.3rem;
+            font-weight: 900;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+
+        /* 캔버스 (게임 화면) */
+        .canvas-container {
+            position: relative;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 5px;
+            border-radius: 10px;
+            border: 2px solid var(--glass-border);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            max-width: 300px;
+            aspect-ratio: 10 / 20;
+            border-radius: 5px;
+            background-color: rgba(10, 10, 20, 0.8);
+        }
+
+        /* 조작 버튼 영역 */
+        .controls {
+            margin-top: 25px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .btn {
+            background: var(--btn-bg);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.4);
+            border-radius: 18px;
+            height: 65px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            color: white;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3), inset 0 1px 2px rgba(255,255,255,0.5);
+            transition: transform 0.05s, box-shadow 0.05s, background 0.1s;
+            cursor: pointer;
+        }
+
+        .btn:active, .btn.active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 rgba(0,0,0,0.3), inset 0 2px 4px rgba(0,0,0,0.3);
+            background: var(--btn-active);
+            color: #fff;
+        }
+
+        .btn-rotate { grid-column: 2; font-size: 2.5rem; }
+        .btn-left { grid-row: 2; grid-column: 1; }
+        .btn-down { grid-row: 2; grid-column: 2; }
+        .btn-right { grid-row: 2; grid-column: 3; }
+
+        /* 오버레이 화면 (시작 / 게임오버) */
+        .screen-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .screen-overlay h1 {
+            color: var(--accent-color);
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-align: center;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.5);
+        }
+
+        .screen-overlay p {
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+            color: #ddd;
+        }
+
+        .action-btn {
+            padding: 15px 40px;
+            font-size: 1.3rem;
+            background: linear-gradient(135deg, #FFD700, #FFA500);
+            border: none;
+            border-radius: 25px;
+            font-weight: bold;
+            color: #000;
+            box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
+            cursor: pointer;
+        }
+        .action-btn:active { transform: scale(0.95); }
+
+    </style>
+</head>
+<body>
+
+    <div class="background"></div>
+    <div class="overlay"></div>
+
+    <div id="game-wrapper">
+        <div class="header">
+            <div class="title">다윤이의 테트리스</div>
+            <div id="score" class="score-box">0</div>
+        </div>
+
+        <div class="canvas-container">
+            <!-- 고해상도 렌더링을 위해 실제 픽셀 사이즈는 크게 잡고 CSS로 줄입니다 -->
+            <canvas id="tetris" width="300" height="600"></canvas>
+        </div>
+
+        <div class="controls">
+            <div class="btn btn-rotate" id="rotate-btn">↻</div>
+            <div class="btn btn-left" id="left-btn">←</div>
+            <div class="btn btn-down" id="down-btn">↓</div>
+            <div class="btn btn-right" id="right-btn">→</div>
+        </div>
+    </div>
+
+    <!-- 시작 화면 -->
+    <div id="start-screen" class="screen-overlay">
+        <h1>TETRIS</h1>
+        <p>화면을 눌러 게임을 시작하세요</p>
+        <button class="action-btn" onclick="startGame()">START</button>
+    </div>
+
+    <!-- 게임 오버 화면 -->
+    <div id="game-over" class="screen-overlay" style="display: none;">
+        <h1>GAME OVER</h1>
+        <p id="final-score">최종 점수: 0</p>
+        <button class="action-btn" onclick="startGame()">다시 시작</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const scoreElement = document.getElementById('score');
+
+        // 게임 설정
+        const COLS = 10;
+        const ROWS = 20;
+        const BLOCK_SIZE = 30; // 300/10 = 30px
+
+        // 보석 색상 (요청하신 이미지 색상과 동일하게 매칭)
+        const colors = [
+            null,
+            '#FFD700', // T (Yellow)
+            '#2196F3', // I (Light Blue)
+            '#F44336', // S (Red)
+            '#9C27B0', // Z (Purple)
+            '#4CAF50', // L (Green)
+            '#FF9800', // O (Orange/Yellow)
+            '#0D47A1', // J (Deep Blue)
+        ];
+
+        // 테트리스 블록 형태
+        function createPiece(type) {
+            if (type === 'T') return [[0, 1, 0], [1, 1, 1], [0, 0, 0]];
+            if (type === 'I') return [[0, 2, 0, 0], [0, 2, 0, 0], [0, 2, 0, 0], [0, 2, 0, 0]];
+            if (type === 'S') return [[0, 3, 3], [3, 3, 0], [0, 0, 0]];
+            if (type === 'Z') return [[4, 4, 0], [0, 4, 4], [0, 0, 0]];
+            if (type === 'L') return [[0, 5, 0], [0, 5, 0], [0, 5, 5]];
+            if (type === 'O') return [[6, 6], [6, 6]];
+            if (type === 'J') return [[0, 7, 0], [0, 7, 0], [7, 7, 0]];
+        }
+
+        // 🌟 입체적인 보석 블록 그리기 알고리즘 🌟
+        function drawJewelBlock(ctx, x, y, size, colorHex, isGhost = false) {
+            const px = x * size;
+            const py = y * size;
+            const b = size * 0.15; // 베벨 두께 (15%)
+
+            ctx.save();
+            if (isGhost) ctx.globalAlpha = 0.25;
+
+            // 1. 기본 색상 배경
+            ctx.fillStyle = colorHex;
+            ctx.fillRect(px, py, size, size);
+
+            // 2. 상단 밝은 베벨 (빛 반사)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px + size, py);
+            ctx.lineTo(px + size - b, py + b);
+            ctx.lineTo(px + b, py + b);
+            ctx.fill();
+
+            // 3. 하단 어두운 베벨 (그림자)
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+            ctx.beginPath();
+            ctx.moveTo(px, py + size);
+            ctx.lineTo(px + size, py + size);
+            ctx.lineTo(px + size - b, py + size - b);
+            ctx.lineTo(px + b, py + size - b);
+            ctx.fill();
+
+            // 4. 좌측 중간 베벨
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px + b, py + b);
+            ctx.lineTo(px + b, py + size - b);
+            ctx.lineTo(px, py + size);
+            ctx.fill();
+
+            // 5. 우측 어두운 베벨
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.beginPath();
+            ctx.moveTo(px + size, py);
+            ctx.lineTo(px + size - b, py + b);
+            ctx.lineTo(px + size - b, py + size - b);
+            ctx.lineTo(px + size, py + size);
+            ctx.fill();
+
+            // 6. 보석 안쪽 밝은 하이라이트 (더 영롱하게)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.fillRect(px + b, py + b, size - 2*b, size - 2*b);
+
+            // 7. 블록 테두리 선명하게
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+            ctx.strokeRect(px, py, size, size);
+
+            ctx.restore();
+        }
+
+        // 게임 보드 생성
+        function createMatrix(w, h) {
+            const matrix = [];
+            while (h--) matrix.push(new Array(w).fill(0));
+            return matrix;
+        }
+
+        // 보드 및 플레이어 그리기
+        function drawMatrix(matrix, offset, isGhost = false) {
+            matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        drawJewelBlock(ctx, x + offset.x, y + offset.y, BLOCK_SIZE, colors[value], isGhost);
+                    }
+                });
+            });
+        }
+
+        function draw() {
+            // 배경 지우기
+            ctx.fillStyle = '#1a1a2e';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 고스트 블록 (도착 지점 표시) 생성 및 그리기
+            if (player.matrix) {
+                const ghost = getGhostPos();
+                drawMatrix(ghost.matrix, ghost.pos, true);
+            }
+
+            // 쌓인 블록 및 현재 블록 그리기
+            drawMatrix(arena, {x: 0, y: 0});
+            if (player.matrix) drawMatrix(player.matrix, player.pos);
+        }
+
+        // 고스트 블록 위치 계산
+        function getGhostPos() {
+            const ghost = {
+                matrix: player.matrix,
+                pos: { x: player.pos.x, y: player.pos.y }
+            };
+            while (!collide(arena, ghost)) {
+                ghost.pos.y++;
+            }
+            ghost.pos.y--;
+            return ghost;
+        }
+
+        // 충돌 검사
+        function collide(arena, player) {
+            const [m, o] = [player.matrix, player.pos];
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0 && (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // 블록 합치기
+        function merge(arena, player) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) arena[y + player.pos.y][x + player.pos.x] = value;
+                });
+            });
+        }
+
+        // 블록 회전
+        function rotate(matrix, dir) {
+            for (let y = 0; y < matrix.length; ++y) {
+                for (let x = 0; x < y; ++x) {
+                    [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+                }
+            }
+            if (dir > 0) matrix.forEach(row => row.reverse());
+            else matrix.reverse();
+        }
+
+        // 줄 삭제 및 점수 획득
+        function arenaSweep() {
+            let rowCount = 1;
+            outer: for (let y = arena.length - 1; y > 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) {
+                    if (arena[y][x] === 0) continue outer;
+                }
+                const row = arena.splice(y, 1)[0].fill(0);
+                arena.unshift(row);
+                ++y;
+                player.score += rowCount * 100;
+                rowCount *= 2; // 연속 삭제 시 보너스
+            }
+            updateScore();
+        }
+
+        // 플레이어 동작 함수
+        function playerDrop() {
+            player.pos.y++;
+            if (collide(arena, player)) {
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+            }
+            dropCounter = 0;
+        }
+
+        function playerMove(dir) {
+            player.pos.x += dir;
+            if (collide(arena, player)) player.pos.x -= dir;
+        }
+
+        function playerRotate() {
+            const pos = player.pos.x;
+            let offset = 1;
+            rotate(player.matrix, 1);
+            while (collide(arena, player)) {
+                player.pos.x += offset;
+                offset = -(offset + (offset > 0 ? 1 : -1));
+                if (offset > player.matrix[0].length) {
+                    rotate(player.matrix, -1);
+                    player.pos.x = pos;
+                    return;
+                }
+            }
+        }
+
+        function playerReset() {
+            const pieces = 'ILJOTSZ';
+            player.matrix = createPiece(pieces[pieces.length * Math.random() | 0]);
+            player.pos.y = 0;
+            player.pos.x = (Math.floor(COLS / 2)) - (Math.floor(player.matrix[0].length / 2));
+            
+            // 게임 오버 처리
+            if (collide(arena, player)) {
+                gameState = 'OVER';
+                document.getElementById('final-score').innerText = `최종 점수: ${player.score}`;
+                document.getElementById('game-over').style.display = 'flex';
+            }
+        }
+
+        function updateScore() {
+            scoreElement.innerText = player.score;
+        }
+
+        const arena = createMatrix(COLS, ROWS);
+        const player = { pos: {x: 0, y: 0}, matrix: null, score: 0 };
+
+        let dropCounter = 0;
+        let dropInterval = 1000; // 1초마다 자동 하락
+        let lastTime = 0;
+        let gameState = 'START'; // START, PLAYING, OVER
+
+        function startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('game-over').style.display = 'none';
+            arena.forEach(row => row.fill(0)); // 보드 초기화
+            player.score = 0;
+            updateScore();
+            playerReset();
+            gameState = 'PLAYING';
+            lastTime = performance.now();
+            update(lastTime);
+        }
+
+        // 메인 게임 루프
+        function update(time = 0) {
+            if (gameState !== 'PLAYING') return;
+
+            const deltaTime = time - lastTime;
+            lastTime = time;
+            dropCounter += deltaTime;
+
+            // 레벨에 따른 속도 증가 (1000점마다 빨라짐)
+            const currentDropInterval = Math.max(150, dropInterval - (Math.floor(player.score / 1000) * 100));
+
+            if (dropCounter > currentDropInterval) {
+                playerDrop();
+            }
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        // --- 부드러운 모바일 터치 처리 (꾹 누르기 지원 - DAS) ---
+        function setupButton(id, action, isContinuous) {
+            const btn = document.getElementById(id);
+            let delayTimer = null;
+            let intervalTimer = null;
+
+            const startAction = (e) => {
+                if(e) e.preventDefault();
+                if(gameState !== 'PLAYING') return;
+                
+                btn.classList.add('active');
+                action(); // 처음 한 번 즉시 실행
+                
+                if (isContinuous) {
+                    // 200ms 동안 계속 누르고 있으면 연속 실행 시작
+                    delayTimer = setTimeout(() => {
+                        intervalTimer = setInterval(action, 70); // 70ms 마다 연속 실행
+                    }, 200);
+                }
+            };
+
+            const stopAction = (e) => {
+                if(e) e.preventDefault();
+                btn.classList.remove('active');
+                clearTimeout(delayTimer);
+                clearInterval(intervalTimer);
+            };
+
+            // 모바일 터치 이벤트
+            btn.addEventListener('touchstart', startAction, {passive: false});
+            btn.addEventListener('touchend', stopAction, {passive: false});
+            btn.addEventListener('touchcancel', stopAction, {passive: false});
+            
+            // PC 마우스 이벤트 (테스트용)
+            btn.addEventListener('mousedown', startAction);
+            btn.addEventListener('mouseup', stopAction);
+            btn.addEventListener('mouseleave', stopAction);
+        }
+
+        // 버튼 세팅 (이동, 하락은 꾹 누르기 지원 / 회전은 1회 클릭만)
+        setupButton('left-btn', () => playerMove(-1), true);
+        setupButton('right-btn', () => playerMove(1), true);
+        setupButton('down-btn', () => playerDrop(), true);
+        setupButton('rotate-btn', () => playerRotate(), false);
+
+        // PC 키보드 지원
+        document.addEventListener('keydown', event => {
+            if (gameState !== 'PLAYING') return;
+            if (event.keyCode === 37) playerMove(-1); // Left
+            else if (event.keyCode === 39) playerMove(1); // Right
+            else if (event.keyCode === 40) playerDrop(); // Down
+            else if (event.keyCode === 38) playerRotate(); // Up (Rotate)
+        });
+
+        // 초기 화면 그리기
+        draw();
+
+    </script>
+</body>
+</html>
